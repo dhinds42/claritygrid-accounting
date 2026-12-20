@@ -32,3 +32,9 @@ jobs:
           assert.ok(read('dist/privacy/index.html').includes('Optional Google Analytics'));
           for(const p of ['outsourced-accounting','fractional-controller','accounting-cleanup','systems-implementation','payroll-processing','transportation-accounting','real-estate-accounting','commercial-lease-abstraction','commercial-energy']) assert.ok(read('dist/'+p+'/index.html').includes('/integrations.js'));
           JS
+      - name: Browser consent regression
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --directory dist > /tmp/ga4-http.log 2>&1 &
+          node scripts/ga4-browser-test.cjs
