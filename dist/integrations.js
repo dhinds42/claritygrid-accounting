@@ -22,7 +22,58 @@
 
   const bookingUrl='https://claritygridaccountingadvisory.zohobookings.com/portal-embed#/5012580000000035009';
   const privacyUrl='/privacy/';
-  const consentKey='claritygrid-visitor-tools-consent-v1';
+  const consentKey='claritygrid-visitor-tools-consent-v2';
+  // Optional GA4: no Google script or event before explicit consent.
+  const measurementId='G-565TC1HNTR';
+  let analyticsAllowed=false;
+  let analyticsLoaded=false;
+  const cleanLocation=()=>window.location.origin+window.location.pathname;
+  const eventAllowlist=new Set(['assessment_start','assessment_complete','phone_click','email_click','consultation_form_open','consultation_calendar_open','energy_quote_open','energy_intake_open']);
+  const track=name=>{
+    if(!analyticsAllowed||!analyticsLoaded||!eventAllowlist.has(name))return;
+    window.gtag('event',name,{page_location:cleanLocation(),page_referrer:''});
+  };
+  window.cgAnalyticsTrack=track;
+  const loadAnalytics=()=>{
+    analyticsAllowed=true;
+    window['ga-disable-'+measurementId]=false;
+    if(analyticsLoaded)return;
+    analyticsLoaded=true;
+    window.dataLayer=window.dataLayer||[];
+    window.gtag=function(){window.dataLayer.push(arguments);};
+    window.gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+    window.gtag('consent','update',{analytics_storage:'granted'});
+    window.gtag('js',new Date());
+    window.gtag('config',measurementId,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,page_location:cleanLocation(),page_referrer:''});
+    window.gtag('event','page_view',{page_location:cleanLocation(),page_referrer:''});
+    const tag=document.createElement('script');
+    tag.async=true;
+    tag.src='https://www.googletagmanager.com/gtag/js?id='+measurementId;
+    document.head.appendChild(tag);
+  };
+  const stopAnalytics=()=>{
+    analyticsAllowed=false;
+    window['ga-disable-'+measurementId]=true;
+    if(analyticsLoaded)window.gtag('consent','update',{analytics_storage:'denied'});
+    for(const cookie of document.cookie.split(';')){
+      const name=cookie.split('=')[0].trim();
+      if(!/^_ga(?:_|$)/.test(name))continue;
+      for(const domain of ['',window.location.hostname,'.claritygridaccounting.com']){
+        document.cookie=name+'=; Max-Age=0; path=/'+(domain?'; domain='+domain:'')+'; Secure; SameSite=Lax';
+      }
+    }
+  };
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('a[href]');
+    if(!link)return;
+    const href=link.getAttribute('href')||'';
+    if(href.startsWith('tel:'))track('phone_click');
+    else if(href.startsWith('mailto:'))track('email_click');
+    else if(href.startsWith('https://form.jotform.com/262977568063068'))track('consultation_form_open');
+    else if(href.startsWith('https://form.jotform.com/262891329339064'))track('energy_quote_open');
+    else if(href.startsWith('https://form.jotform.com/262890751156059'))track('energy_intake_open');
+  });
+
   let initialized=false;
   let salesIqLoaded=false;
 
@@ -44,7 +95,7 @@
   consentBanner.setAttribute('aria-modal','false');
   consentBanner.setAttribute('aria-labelledby','cg-consent-title');
   consentBanner.hidden=true;
-  consentBanner.innerHTML='<div><strong id="cg-consent-title">Your privacy choices</strong><p>With your permission, ClarityGrid uses Zoho SalesIQ for visitor analytics and live chat. The appointment calendar remains available without analytics consent.</p><a href="'+privacyUrl+'">Read the privacy policy</a></div><div class="cg-consent-actions"><button type="button" data-consent="declined">Use necessary only</button><button class="cg-consent-accept" type="button" data-consent="accepted">Allow chat &amp; analytics</button></div>';
+  consentBanner.innerHTML='<div><strong id="cg-consent-title">Your privacy choices</strong><p>With your permission, ClarityGrid uses Google Analytics for website measurement and Zoho SalesIQ for visitor analytics and live chat. The appointment calendar remains available without analytics consent.</p><a href="'+privacyUrl+'">Read the privacy policy</a></div><div class="cg-consent-actions"><button type="button" data-consent="declined">Use necessary only</button><button class="cg-consent-accept" type="button" data-consent="accepted">Allow chat &amp; analytics</button></div>';
   const privacyChoices=document.createElement('button');
   privacyChoices.type='button';
   privacyChoices.className='cg-privacy-choices';
@@ -56,8 +107,9 @@
     consentBanner.hidden=true;
     privacyChoices.hidden=false;
     syncPrivacyState();
-    if(value==='declined'&&salesIqLoaded){window.location.reload();return;}
-    if(value==='accepted')loadSalesIQ();
+    if(value==='declined')stopAnalytics();
+    if(value==='declined'&&(salesIqLoaded||analyticsLoaded)){window.location.reload();return;}
+    if(value==='accepted'){loadSalesIQ();loadAnalytics();}
     privacyChoices.focus();
   };
   consentBanner.addEventListener('click',event=>{
@@ -87,7 +139,7 @@
   document.body.append(dialog,launch,consentBanner,privacyChoices);
   let savedConsent='';
   try{savedConsent=localStorage.getItem(consentKey)||'';}catch(error){}
-  if(savedConsent==='accepted')loadSalesIQ();
+  if(savedConsent==='accepted'){loadSalesIQ();loadAnalytics();}
   else if(savedConsent==='declined')privacyChoices.hidden=false;
   else{consentBanner.hidden=false;privacyChoices.hidden=true;}
   syncPrivacyState();
@@ -109,7 +161,7 @@
   };
 
   let bookingTrigger=launch;
-  const openBooking=event=>{bookingTrigger=event.currentTarget;dialog.showModal();document.body.classList.add('cg-booking-open');initialize();};
+  const openBooking=event=>{track('consultation_calendar_open');bookingTrigger=event.currentTarget;dialog.showModal();document.body.classList.add('cg-booking-open');initialize();};
   launch.addEventListener('click',openBooking);
   document.querySelectorAll('[data-open-booking]').forEach(button=>button.addEventListener('click',openBooking));
   const assessmentSection=document.querySelector('#consultation');

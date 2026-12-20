@@ -46,6 +46,8 @@ if(form){
   const dynamicScope=document.getElementById('dynamic-scope-fields');
   let current=0;
   let activeKey='';
+  let assessmentStarted=false;
+  const trackStart=()=>{if(!assessmentStarted){assessmentStarted=true;window.cgAnalyticsTrack?.('assessment_start');}};
 
   const moveAssessmentIntoView=target=>{
     if(!target)return;
@@ -95,6 +97,7 @@ if(form){
   };
   const consultationTiming={'As soon as possible':'Immediately','Within 30 days':'Within 30 days','Within 60–90 days':'Within 60–90 days','Planning ahead':'Planning ahead / not sure'};
   const openConsultationForm=()=>{
+    window.cgAnalyticsTrack?.('consultation_form_open');
     const data=new FormData(form);
     const fullName=String(data.get('name')||'').trim().split(/\s+/);
     const firstName=fullName.shift()||'';
@@ -109,6 +112,7 @@ if(form){
 
   next.addEventListener('click',()=>{
     if(!validateStep())return;
+    trackStart();
     if(current<steps.length-1){current++;showStep();moveAssessmentIntoView(steps[current]);return;}
     const [,config]=selectedConfig();
     document.getElementById('result-title').textContent=config?.result[0]||selectedService();
@@ -119,7 +123,7 @@ if(form){
     if(activeKey==='energy'){
       submitButton.type='button';
       submitButton.innerHTML='Start preliminary energy quote request <span>↗</span>';
-      submitButton.onclick=()=>window.open('https://form.jotform.com/262891329339064','_blank','noopener');
+      submitButton.onclick=()=>{window.cgAnalyticsTrack?.('energy_quote_open');window.open('https://form.jotform.com/262891329339064','_blank','noopener');};
       resultSteps.innerHTML='<li>Open the secure preliminary quote request.</li><li>Provide business, commodity, location, supplier, billing, and timing details.</li><li>If the request qualifies, ClarityGrid will provide the comprehensive procurement intake as stage two.</li>';
       resultNote.textContent='Available utility bills and contracts are collected through secure upload fields, not email. Submitting a request does not enroll your business with a supplier.';
     }else{
@@ -129,7 +133,7 @@ if(form){
       resultSteps.innerHTML='<li>Open the secure consultation request with your assessment answers already filled in.</li><li>Review the transferred details and select your preferred next step.</li><li>ClarityGrid will review the inquiry and respond using your selected contact method.</li>';
       resultNote.textContent='New inquiries are normally reviewed within one business day. Appointment and callback requests are not confirmed until ClarityGrid sends confirmation. Do not submit passwords, banking credentials, Social Security numbers, tax IDs, or confidential financial documents.';
     }
-    steps[current].classList.remove('active');controls.hidden=true;count.textContent='Assessment complete';bar.style.width='100%';progress?.setAttribute('aria-valuenow',String(steps.length));progress?.setAttribute('aria-valuetext','Assessment complete');result.hidden=false;moveAssessmentIntoView(result);
+    steps[current].classList.remove('active');controls.hidden=true;count.textContent='Assessment complete';bar.style.width='100%';progress?.setAttribute('aria-valuenow',String(steps.length));progress?.setAttribute('aria-valuetext','Assessment complete');result.hidden=false;window.cgAnalyticsTrack?.('assessment_complete');moveAssessmentIntoView(result);
   });
 
   back.addEventListener('click',()=>{if(current>0){current--;showStep();moveAssessmentIntoView(steps[current]);}});
@@ -142,7 +146,7 @@ if(form){
   }));
 
   document.getElementById('restart-assessment')?.addEventListener('click',()=>{
-    form.reset();activeKey='';current=0;result.hidden=true;controls.hidden=false;showStep();moveAssessmentIntoView(steps[0]);
+    form.reset();assessmentStarted=false;activeKey='';current=0;result.hidden=true;controls.hidden=false;showStep();moveAssessmentIntoView(steps[0]);
   });
 
   form.addEventListener('submit',event=>{
