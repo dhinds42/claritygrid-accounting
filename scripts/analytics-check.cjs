@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
+const source=fs.readFileSync('integrations.js','utf8');
+const start=source.indexOf('const measurementId='),end=source.indexOf('let initialized=',start);
+assert(start>=0&&end>start);
+let listener,loads=0;
+const window={location:{origin:'https://www.claritygridaccounting.com',pathname:'/',search:'?test=private',hash:'#private'}};
+const document={cookie:'_ga=sample',head:{appendChild:()=>loads++},createElement:()=>({}),addEventListener:(type,cb)=>{if(type==='click'&&!listener)listener=cb}};
+vm.runInNewContext(source.slice(start,end)+';window.accept=loadAnalytics;window.reject=stopAnalytics;', {window,document,location:window.location});
+const click=href=>listener({target:{closest:()=>({getAttribute:()=>href})}});
+const simulate=()=>['tel:000','mailto:sample@example.com','https://form.jotform.com/262891329339064','https://form.jotform.com/262890751156059'].forEach(click);
+simulate();window.reject();simulate();assert.equal(loads,0);assert.equal(window.dataLayer,undefined);
+window.accept();window.accept();simulate();assert.equal(loads,1);
+const names=()=>Array.from(window.dataLayer).filter(x=>x[0]==='event').map(x=>x[1]);
+const expected=['page_view','phone_click','email_click','energy_quote_open','energy_intake_open'];
+assert.deepEqual(names(),expected);assert(!/private|example.com|tel:000|26289/.test(JSON.stringify(window.dataLayer)));
+window.reject();simulate();assert.deepEqual(names(),expected);assert.equal(window['ga-disable-G-565TC1HNTR'],true);
+console.log('PASS: mocked pre-consent, reject, accept, four click events, context and withdrawal');

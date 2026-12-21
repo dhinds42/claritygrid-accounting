@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS refs (
+ ref TEXT PRIMARY KEY, proof TEXT NOT NULL, kind TEXT NOT NULL,
+ expires INTEGER NOT NULL, receipt TEXT UNIQUE, claimed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS active_refs ON refs(kind,expires);
