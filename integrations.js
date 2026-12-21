@@ -74,7 +74,7 @@
     else if(href.startsWith('https://form.jotform.com/262890751156059'))track('energy_intake_open');
   });
 
-  // Only enabled on the protected preview alias. Zoho remains disabled.
+  // Only enabled on the protected preview alias. Use only with the hidden Schedule field and authenticated verifier.
   const previewOrigin='https://cg-verify.claritygrid-accounting.pages.dev';
   const channels={'262977568063068':'consultation_request','262891329339064':'energy_quote_submit','262890751156059':'energy_intake_submit'};
   const active=new Map();
@@ -82,14 +82,14 @@
   const request=async({ref,proof,kind},op)=>fetch('/api/conversion',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({op,ref,proof,kind,consent:op!=='cancel'&&eligible()})});
   const discard=()=>{for(const item of active.values())request(item,'cancel').catch(()=>{});active.clear()};
   const register=(raw,book=false)=>{
-    if(!eligible()||book)return raw;
+    if(!eligible()||(book&&raw!==bookingUrl))return raw;
     try{
       const url=new URL(raw);
       const kind=book&&raw===bookingUrl?'consultation_booked':url.origin==='https://form.jotform.com'?channels[url.pathname.slice(1)]:null;
-      if(!Object.values(channels).includes(kind))return raw;
+      if(!book&&!Object.values(channels).includes(kind))return raw;
       const id=()=>crypto.randomUUID().replaceAll('-','');
       const item={kind,ref:id(),proof:id(),until:Date.now()+1800000};
-      if(book)url.hash+='?cgRef='+item.ref;
+      if(book)url.hash='/5012580000000035045?cgRef='+item.ref;
       else url.searchParams.set('cgref',item.ref);
       active.set(item.ref,item);
       request(item,'start').catch(()=>active.delete(item.ref));
@@ -100,7 +100,7 @@
   document.addEventListener('click',e=>{
     const link=e.target.closest?.('a[href]');
     if(!link||e.defaultPrevented||!eligible())return;
-    const original=link.getAttribute('href'),updated=register(original);
+    const original=link.getAttribute('href'),updated=register(original,original===bookingUrl);
     if(updated!==original){link.setAttribute('href',updated);setTimeout(()=>link.setAttribute('href',original),0)}
   });
   const checkConfirmed=async()=>{
