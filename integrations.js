@@ -74,6 +74,58 @@
     else if(href.startsWith('https://form.jotform.com/262890751156059'))track('energy_intake_open');
   });
 
+  // Verified consultation requests and Schedule appointments only.
+  const siteOrigin='https://www.claritygridaccounting.com';
+  const channels={'262977568063068':'consultation_request'};
+  const active=new Map();
+  const eligible=()=>{try{return location.origin===siteOrigin&&analyticsAllowed&&analyticsLoaded&&localStorage.getItem(consentKey)==='accepted'}catch{return false}};
+  const request=async({ref,proof,kind},op)=>fetch('/api/conversion',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({op,ref,proof,kind,consent:op!=='cancel'&&eligible()})});
+  const discard=()=>{for(const item of active.values())request(item,'cancel').catch(()=>{});active.clear()};
+  const register=(raw,book=false)=>{
+    if(!eligible()||(book&&raw!==bookingUrl))return raw;
+    try{
+      const url=new URL(raw);
+      const kind=book&&raw===bookingUrl?'consultation_booked':url.origin==='https://form.jotform.com'?channels[url.pathname.slice(1)]:null;
+      if(!book&&!Object.values(channels).includes(kind))return raw;
+      const id=()=>crypto.randomUUID().replaceAll('-','');
+      const item={kind,ref:id(),proof:id(),until:Date.now()+1800000};
+      if(book)url.hash='/5012580000000035045?cgRef='+item.ref;
+      else url.searchParams.set('cgref',item.ref);
+      active.set(item.ref,item);
+      request(item,'start').catch(()=>active.delete(item.ref));
+      return url.href.replace(/\+/g,'%20');
+    }catch{return raw}
+  };
+  window.cgFormURL=raw=>register(raw);
+  document.addEventListener('click',e=>{
+    const link=e.target.closest?.('a[href]');
+    if(!link||e.defaultPrevented||!eligible())return;
+    const original=link.getAttribute('href'),updated=register(original,original===bookingUrl);
+    if(updated!==original){link.setAttribute('href',updated);setTimeout(()=>link.setAttribute('href',original),0)}
+  });
+  const checkConfirmed=async()=>{
+    if(!active.size)return;
+    if(!eligible())return discard();
+    if(document.hidden)return;
+    for(const x of active.values()){
+      if(x.until<=Date.now()){active.delete(x.ref);continue}
+      if(x.busy)continue;
+      x.busy=true;
+      try{
+        const response=await request(x,'claim');
+        if(response.status===200&&response.headers.get('X-CG-Receipt')==='verified'&&active.delete(x.ref)&&eligible()&&x.until>Date.now()){
+          window.gtag('event',x.kind,{page_location:cleanLocation(),page_referrer:''});
+        }
+      }catch{}finally{x.busy=false}
+    }
+  };
+  if(location.origin===siteOrigin){
+    setInterval(checkConfirmed,30000);
+    document.addEventListener('visibilitychange',checkConfirmed);
+    window.addEventListener('storage',e=>{if((e.key===consentKey||!e.key)&&!eligible()){discard();stopAnalytics()}});
+    window.addEventListener('pagehide',discard);
+  }
+
   let initialized=false;
   let salesIqLoaded=false;
 
@@ -107,7 +159,7 @@
     consentBanner.hidden=true;
     privacyChoices.hidden=false;
     syncPrivacyState();
-    if(value==='declined')stopAnalytics();
+    if(value==='declined'){discard();stopAnalytics()}
     if(value==='declined'&&(salesIqLoaded||analyticsLoaded)){window.location.reload();return;}
     if(value==='accepted'){loadSalesIQ();loadAnalytics();}
     privacyChoices.focus();
@@ -149,7 +201,7 @@
   const initialize=()=>{
     if(initialized)return;
     const iframe=document.createElement('iframe');
-    iframe.src=bookingUrl;
+    iframe.src=register(bookingUrl,true);
     iframe.title='Schedule a ClarityGrid consultation';
     iframe.loading='eager';
     iframe.referrerPolicy='strict-origin-when-cross-origin';
@@ -173,3 +225,4 @@
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   dialog.addEventListener('close',()=>{document.body.classList.remove('cg-booking-open');bookingTrigger.focus();});
 })();
+

@@ -1,6 +1,6 @@
 import {cp, mkdir, readdir, rm} from 'node:fs/promises';
 // Deploy only the marketing site. The commercial storefront remains separate.
-const excluded = new Set(['.git', '.github', '.openai', 'node_modules', 'dist', 'scripts', 'product-store', 'reports']);
+const excluded = new Set(['.git', '.github', '.openai', 'node_modules', 'dist', 'scripts', 'product-store', 'reports', 'functions']);
 await rm('dist', {recursive: true, force: true});
 await mkdir('dist', {recursive: true});
 for (const entry of await readdir('.', {withFileTypes: true})) {
@@ -10,3 +10,4 @@ for (const entry of await readdir('.', {withFileTypes: true})) {
   }
 }
 console.log('Built marketing site in dist; commercial storefront excluded.');
+
