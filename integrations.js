@@ -107,7 +107,34 @@
     checkConfirmed();
   };
   const discard=()=>{for(const item of active.values())request(item,'cancel').catch(()=>{});active.clear();persist()};
+  // Use the visitor's device zone as an editable contact preference only.
+  const prefillZone=raw=>{
+    try{
+      const url=new URL(raw);
+      if(url.origin!=='https://form.jotform.com')return raw;
+      const key=url.pathname==='/262891329339064'?'consultationTime':url.pathname==='/262890751156059'?'contactTime':null;
+      if(!key||url.searchParams.has(key))return raw;
+      const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const labels={
+        'Eastern (ET)':/^(America\/(New_York|Detroit|Indianapolis|Louisville|Kentucky\/.+|Indiana\/(Indianapolis|Marengo|Petersburg|Vevay|Vincennes|Winamac)))$/,
+        'Central (CT)':/^America\/(Chicago|Menominee|North_Dakota\/.+|Indiana\/(Knox|Tell_City))$/,
+        'Mountain (MT)':/^America\/(Denver|Boise)$/,
+        'Arizona (MST year-round)':/^America\/Phoenix$/,
+        'Pacific (PT)':/^America\/Los_Angeles$/,
+        'Alaska (AKT)':/^America\/(Anchorage|Juneau|Nome|Sitka|Metlakatla|Yakutat)$/,
+        'Hawaii (HST)':/^Pacific\/Honolulu$/,
+        'Atlantic (Puerto Rico / USVI)':/^America\/(Puerto_Rico|St_Thomas)$/,
+        'Guam / Northern Mariana Islands (ChST)':/^Pacific\/(Guam|Saipan)$/,
+        'American Samoa (SST)':/^Pacific\/Pago_Pago$/
+      };
+      const label=Object.keys(labels).find(k=>labels[k].test(zone));
+      if(!label)return raw;
+      url.searchParams.set(key,label);
+      return url.href.replace(/\+/g,'%20');
+    }catch{return raw}
+  };
   const register=(raw,book=false)=>{
+    if(!book)raw=prefillZone(raw);
     if(!eligible()||(book&&raw!==bookingUrl))return raw;
     try{
       const url=new URL(raw);
@@ -125,7 +152,7 @@
   window.cgFormURL=raw=>register(raw);
   document.addEventListener('click',e=>{
     const link=e.target.closest?.('a[href]');
-    if(!link||e.defaultPrevented||!eligible())return;
+    if(!link||e.defaultPrevented)return;
     const original=link.getAttribute('href'),updated=register(original,original===bookingUrl);
     if(updated!==original){link.setAttribute('href',updated);setTimeout(()=>link.setAttribute('href',original),0)}
   });
