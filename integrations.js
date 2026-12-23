@@ -80,7 +80,33 @@
   const active=new Map();
   const eligible=()=>{try{return location.origin===previewOrigin&&analyticsAllowed&&analyticsLoaded&&localStorage.getItem(consentKey)==='accepted'}catch{return false}};
   const request=async({ref,proof,kind},op)=>fetch('/api/conversion',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({op,ref,proof,kind,consent:op!=='cancel'&&eligible()})});
-  const discard=()=>{for(const item of active.values())request(item,'cancel').catch(()=>{});active.clear()};
+  // Keep only expiring, opaque verification data in the initiating tab.
+  const pendingKey='cg-pending-v1';
+  const persist=()=>{
+    try{
+      const items=Array.from(active.values(),({ref,proof,kind,until})=>({ref,proof,kind,until}));
+      if(items.length&&eligible())sessionStorage.setItem(pendingKey,JSON.stringify(items));
+      else sessionStorage.removeItem(pendingKey);
+    }catch{} // Continue in memory when storage is unavailable.
+  };
+  const forget=ref=>{const removed=active.delete(ref);persist();return removed};
+  const resume=()=>{
+    if(!eligible())return discard();
+    try{
+      const items=JSON.parse(sessionStorage.getItem(pendingKey)||'[]');
+      const now=Date.now(),valid=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+      if(Array.isArray(items))for(const item of items){
+        const {ref,proof,kind,until}=item||{};
+        if(valid(ref)&&valid(proof)&&ref!==proof&&Number.isSafeInteger(until)&&until>now&&until<=now+1800000&&
+          (Object.values(channels).includes(kind)||kind==='consultation_booked')&&!active.has(ref)){
+          active.set(ref,{ref,proof,kind,until});
+        }
+      }
+    }catch{}
+    persist();
+    checkConfirmed();
+  };
+  const discard=()=>{for(const item of active.values())request(item,'cancel').catch(()=>{});active.clear();persist()};
   const register=(raw,book=false)=>{
     if(!eligible()||(book&&raw!==bookingUrl))return raw;
     try{
@@ -91,8 +117,8 @@
       const item={kind,ref:id(),proof:id(),until:Date.now()+1800000};
       if(book)url.hash='/5012580000000035045?cgRef='+item.ref;
       else url.searchParams.set('cgref',item.ref);
-      active.set(item.ref,item);
-      request(item,'start').catch(()=>active.delete(item.ref));
+      active.set(item.ref,item);persist();
+      request(item,'start').then(r=>{if(!r.ok)forget(item.ref)}).catch(()=>forget(item.ref));
       return url.href.replace(/\+/g,'%20');
     }catch{return raw}
   };
@@ -108,12 +134,12 @@
     if(!eligible())return discard();
     if(document.hidden)return;
     for(const x of active.values()){
-      if(x.until<=Date.now()){active.delete(x.ref);continue}
+      if(x.until<=Date.now()){forget(x.ref);continue}
       if(x.busy)continue;
       x.busy=true;
       try{
         const response=await request(x,'claim');
-        if(response.status===200&&response.headers.get('X-CG-Receipt')==='verified'&&active.delete(x.ref)&&eligible()&&x.until>Date.now()){
+        if(response.status===200&&response.headers.get('X-CG-Receipt')==='verified'&&forget(x.ref)&&eligible()&&x.until>Date.now()){
           window.gtag('event',x.kind,{page_location:cleanLocation(),page_referrer:''});
         }
       }catch{}finally{x.busy=false}
@@ -123,7 +149,8 @@
     setInterval(checkConfirmed,30000);
     document.addEventListener('visibilitychange',checkConfirmed);
     window.addEventListener('storage',e=>{if((e.key===consentKey||!e.key)&&!eligible()){discard();stopAnalytics()}});
-    window.addEventListener('pagehide',discard);
+    window.addEventListener('pageshow',resume);
+    window.addEventListener('focus',checkConfirmed);
   }
 
   let initialized=false;
