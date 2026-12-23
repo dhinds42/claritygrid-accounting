@@ -1,5 +1,5 @@
 // Verified consultations only. No public callback accepts or confirms a provider event.
-const kinds=['consultation_request','consultation_booked'];
+const kinds=['consultation_request','consultation_booked','energy_quote_submit','energy_intake_submit'];
 const valid=s=>typeof s==='string'&&/^[0-9a-f]{32}$/.test(s);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
 const reply=(status=204)=>new Response(null,{status,headers:{...(status===200?{'X-CG-Receipt':'verified'}:{}),'Cache-Control':'no-store','X-Robots-Tag':'noindex'}});

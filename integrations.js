@@ -76,7 +76,7 @@
 
   // Verified consultation requests and Schedule appointments only.
   const siteOrigin='https://www.claritygridaccounting.com';
-  const channels={'262977568063068':'consultation_request'};
+  const channels={'262977568063068':'consultation_request','262891329339064':'energy_quote_submit','262890751156059':'energy_intake_submit'};
   const active=new Map();
   const eligible=()=>{try{return location.origin===siteOrigin&&analyticsAllowed&&analyticsLoaded&&localStorage.getItem(consentKey)==='accepted'}catch{return false}};
   const request=async({ref,proof,kind},op)=>fetch('/api/conversion',{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({op,ref,proof,kind,consent:op!=='cancel'&&eligible()})});
